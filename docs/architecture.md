@@ -30,20 +30,33 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 Record your plan here before editing code.
 
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Build route sections as React components that fetch through `src/api/client.ts`; render explicit loading, empty, success, and accessible error states with Bootstrap.
+- Logic tier decision: Use Express routes only for HTTP parsing and responses, and put validation, lookup, aggregation, and suggestion behavior in explicit TypeScript service functions.
+- Data tier decision: Put required fields and relationships in Mongoose schemas, seed stable demo fixtures with upserts, and preserve existing collections rather than clearing data.
+- Activity tracking approach: Validate activity `userId` and `teamId` before Mongoose casts; resolve existing records, compute points, and return deliberate `4xx` responses for invalid input.
+- Team management approach: Require a team name and mascot with an array of member references; validate in the Mongoose schema and expose team creation/listing through API services.
+- Leaderboard approach: Aggregate activity points by team, sort totals descending, assign 1-based ranks, and return only `teamName`, `totalPoints`, and `rank`.
+- Workout suggestions approach: Match the normalized user email to a seeded user, derive the primary recommendation from goal or recent activity, and include a reason tied to that matching data.
 
 ## Test plan
 
 Record the commands you run and what each failure means.
 
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Status: 4 failures, 1 pass. Missing required validation in the User, Team, Activity, and Workout schemas.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Status: 4 failures. Invalid activity/team input is currently unimplemented (501); leaderboard aggregation and workout matching/reasoning are incomplete.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Status: 15 failures. All route surfaces remain pending and lack loading, empty, success, and accessible error states.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Status: Pass. No TypeScript build errors.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Status: Pass. TypeScript and Vite production build succeed.
+
+Implementation order:
+1. Add Mongoose data validation and relationships; run the data-tier tests.
+2. Complete stable seed fixtures and existing team membership reconciliation.
+3. Implement backend service behavior, starting with activities and teams, then leaderboard and workout suggestions.
+4. Run the API tests after each backend capability.
+5. Implement the shared frontend API client and route states, one capability at a time.
+6. Run frontend tests, then both build commands.
