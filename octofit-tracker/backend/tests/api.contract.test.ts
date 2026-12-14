@@ -62,6 +62,30 @@ describe('OctoFit API contract', () => {
     expect(listed.body.teams).toHaveLength(1);
     expect(listed.body.teams[0]).toMatchObject({ name: 'Octocats', mascot: 'Mona' });
     expect(listed.body.teams[0].members.map((id: string) => id.toString())).toContain(member._id.toString());
+    expect((await User.findById(member._id))?.team?.toString()).toBe(created.body.team._id);
+  });
+  it('deduplicates member IDs and moves members from their previous teams', async () => {
+    const previous = await Team.create({ name: 'Previous', mascot: 'Mona', members: [] });
+    const member = await User.create({
+      _id: new mongoose.Types.ObjectId('abcdefabcdefabcdefabcdef'),
+      name: 'Mona', email: 'mona@example.com', fitnessGoal: 'endurance', team: previous._id,
+    });
+    const other = await User.create({ name: 'Other', email: 'other@example.com', fitnessGoal: 'endurance', team: previous._id });
+    await Team.updateOne({ _id: previous._id }, { $set: { members: [member._id, other._id] } });
+    const id = member._id.toString();
+    const created = await request(app).post('/api/teams').send({ name: 'New', mascot: 'Cat', members: [id, id.toUpperCase(), id] });
+    expect(created.status).toBe(201);
+    expect(created.body.team.members).toEqual([id]);
+    expect((await User.findById(member._id))?.team?.toString()).toBe(created.body.team._id);
+    expect((await Team.findById(previous._id))?.members.map((value) => value.toString())).toEqual([other._id.toString()]);
+    expect((await User.findById(other._id))?.team?.toString()).toBe(previous._id.toString());
+
+    const missing = await request(app).post('/api/teams').send({
+      name: 'Missing', mascot: 'Cat', members: [id, new mongoose.Types.ObjectId().toString()],
+    });
+    expect(missing.status).toBe(404);
+    expect(await Team.countDocuments()).toBe(2);
+    expect((await User.findById(member._id))?.team?.toString()).toBe(created.body.team._id);
   });
   it('orders leaderboard entries by total points', async () => {
     const mona = await createUserAndTeam('Mona', 'mona@example.com', 'Mona', 'Octocats');
@@ -77,6 +101,18 @@ describe('OctoFit API contract', () => {
       { teamName: 'Robocats', totalPoints: 35, rank: 1 },
       { teamName: 'Octocats', totalPoints: 25, rank: 2 },
     ]);
+  });
+  it('ignores legacy activities without a team and activities for deleted teams', async () => {
+    const { user, team } = await createUserAndTeam('Mona', 'mona@example.com', 'Mona', 'Octocats');
+    await Activity.collection.insertMany([
+      { user: user._id, type: 'run', minutes: 20, points: 20, occurredAt: new Date() },
+      { user: user._id, team: null, type: 'run', minutes: 10, points: 10, occurredAt: new Date() },
+      { user: user._id, team: new mongoose.Types.ObjectId(), type: 'run', minutes: 50, points: 50, occurredAt: new Date() },
+      { user: user._id, team: team._id, type: 'run', minutes: 5, points: 5, occurredAt: new Date() },
+    ] as never[]);
+    const response = await request(app).get('/api/leaderboard');
+    expect(response.status).toBe(200);
+    expect(response.body.leaderboard).toEqual([{ teamName: 'Octocats', totalPoints: 5, rank: 1 }]);
   });
   it('suggests workouts that match each user activity pattern', async () => {
     const mona = await createUserAndTeam('Mona', 'mona@example.com', 'Mona', 'Octocats');
