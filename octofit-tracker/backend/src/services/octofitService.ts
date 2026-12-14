@@ -83,9 +83,11 @@ export async function createTeam(input: unknown) {
     }
   }
 
-  const memberIds = members as string[];
+  const memberIds = [...new Set(
+    (members as string[]).map((memberId) => new mongoose.Types.ObjectId(memberId).toHexString()),
+  )];
   const existingMembers = await User.find({ _id: { $in: memberIds } }).select('_id').lean();
-  if (existingMembers.length !== new Set(memberIds).size) {
+  if (existingMembers.length !== memberIds.length) {
     throw Object.assign(new Error('One or more team members do not exist'), { status: 404 });
   }
 
