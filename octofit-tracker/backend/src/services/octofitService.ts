@@ -113,7 +113,7 @@ export async function getLeaderboard() {
 
   return totals
     .map((entry) => {
-      const teamName = teamNames.get(entry._id.toString());
+      const teamName = entry._id ? teamNames.get(entry._id.toString()) : undefined;
       return teamName
         ? { teamName, totalPoints: entry.totalPoints }
         : null;
